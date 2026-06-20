@@ -8,9 +8,9 @@ import {
   Check,
 } from "lucide-react";
 import { useState } from "react";
-import type { ChainNode } from "../lib/types";
-import { TYPE_META } from "../lib/types";
-import { shortAddr, fmtEth, fmtDate, etherscanUrl } from "../lib/format";
+import type { Chain, ChainNode, Counterparty } from "../lib/types";
+import { CHAIN_META, TYPE_META } from "../lib/types";
+import { shortAddr, fmtNative, fmtToken, fmtDate, explorerUrl, explorerName } from "../lib/format";
 
 function CopyBtn({ value }: { value: string }) {
   const [copied, setCopied] = useState(false);
@@ -34,9 +34,10 @@ function CopyBtn({ value }: { value: string }) {
   );
 }
 
-export default function NodeDetail({ node }: { node: ChainNode }) {
+export default function NodeDetail({ node, network }: { node: ChainNode; network: Chain }) {
   const meta = TYPE_META[node.type];
   const isSeed = node.hop === 0;
+  const symbol = CHAIN_META[network].symbol;
 
   return (
     <div className="flex flex-col gap-4">
@@ -62,39 +63,43 @@ export default function NodeDetail({ node }: { node: ChainNode }) {
         </div>
 
         <a
-          href={etherscanUrl(node.address)}
+          href={explorerUrl(network, node.address)}
           target="_blank"
           rel="noopener noreferrer"
           className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-accent transition hover:underline"
         >
-          View on Etherscan
+          View on {explorerName(network)}
           <ExternalLink className="size-3" aria-hidden />
         </a>
       </div>
 
       {/* stats */}
       <div className="grid grid-cols-3 gap-2 text-center">
-        <Stat label="Balance" value={`${fmtEth(node.balance)} ETH`} tone="emerald" />
+        <Stat label="Balance" value={`${fmtNative(node.balance)} ${symbol}`} tone="emerald" />
         <Stat label="Nonce" value={String(node.txCount ?? "—")} />
         <Stat label="Txs (range)" value={String(node.txTotal)} />
       </div>
 
       {/* top recipients */}
       <Section
-        title="Top recipients (ETH sent)"
+        title={`Top recipients (${symbol} sent)`}
         icon={<ArrowUpRight className="size-3.5 text-amber-300" aria-hidden />}
-        empty="No outbound ETH transfers in range."
+        empty={`No outbound transfers in range.`}
         rows={node.topSent}
         tone="amber"
+        network={network}
+        symbol={symbol}
       />
 
       {/* top senders */}
       <Section
-        title="Top senders (ETH received)"
+        title={`Top senders (${symbol} received)`}
         icon={<ArrowDownLeft className="size-3.5 text-accent" aria-hidden />}
-        empty="No inbound ETH transfers in range."
+        empty={`No inbound transfers in range.`}
         rows={node.topReceived}
         tone="cyan"
+        network={network}
+        symbol={symbol}
       />
     </div>
   );
@@ -129,12 +134,16 @@ function Section({
   empty,
   rows,
   tone,
+  network,
+  symbol,
 }: {
   title: string;
   icon: React.ReactNode;
   empty: string;
-  rows: { address: string; total: number; count: number; firstTx: string | null; lastTx: string | null }[];
+  rows: Counterparty[];
   tone: "amber" | "cyan";
+  network: Chain;
+  symbol: string;
 }) {
   return (
     <div>
@@ -149,26 +158,46 @@ function Section({
           {rows.map((r) => (
             <li
               key={r.address}
-              className="flex items-center justify-between gap-2 rounded-md border border-[var(--panel-border)] bg-black/20 px-2.5 py-1.5"
+              className="flex flex-col gap-1 rounded-md border border-[var(--panel-border)] bg-black/20 px-2.5 py-1.5"
             >
-              <a
-                href={etherscanUrl(r.address)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-mono text-xs text-foreground/80 transition hover:text-primary"
-              >
-                {shortAddr(r.address, 8, 6)}
-              </a>
-              <div className="flex items-center gap-2 text-right">
-                <span
-                  className={`font-mono text-xs font-semibold ${
-                    tone === "amber" ? "text-amber-300" : "text-accent"
-                  }`}
+              {/* address + native amount */}
+              <div className="flex items-center justify-between gap-2">
+                <a
+                  href={explorerUrl(network, r.address)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono text-xs text-foreground/80 transition hover:text-primary"
                 >
-                  {fmtEth(r.total, 6)} ETH
-                </span>
-                <span className="text-[10px] text-muted">{r.count} tx</span>
+                  {shortAddr(r.address, 8, 6)}
+                </a>
+                <div className="flex items-center gap-2 text-right">
+                  {r.count > 0 && (
+                    <span
+                      className={`font-mono text-xs font-semibold ${
+                        tone === "amber" ? "text-amber-300" : "text-accent"
+                      }`}
+                    >
+                      {fmtNative(r.total, 6)} {symbol}
+                    </span>
+                  )}
+                  <span className="text-[10px] text-muted">{r.count} tx</span>
+                </div>
               </div>
+              {/* token flows */}
+              {r.tokens.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {r.tokens.map((t) => (
+                    <span
+                      key={t.symbol}
+                      className="inline-flex items-center gap-1 rounded bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-foreground/60"
+                    >
+                      <span className="font-semibold text-foreground/80">{fmtToken(t.amount)}</span>
+                      {t.symbol}
+                      <span className="text-muted">·{t.count}tx</span>
+                    </span>
+                  ))}
+                </div>
+              )}
             </li>
           ))}
         </ul>

@@ -11,13 +11,14 @@ const ETHERSCAN_KEY = process.env.ETHERSCAN_API_KEY;
 const ETHERSCAN_API = "https://api.etherscan.io/v2/api";
 const HARD_MAX_HOPS = 5;
 const TOP_N = 3;
+const TOP_TOKENS = 3;
 const MAX_PAGES = 8;
 const PORT = process.env.PORT;
 
 const CHAIN_CONFIG = {
   eth: {
     chainId: 1,
-    rpcUrl: process.env.ETH_RPC_URL || process.env.RPC_URL,
+    rpcUrl: process.env.ETH_RPC_URL,
     symbol: "ETH",
     name: "Ethereum",
   },
@@ -29,29 +30,17 @@ const CHAIN_CONFIG = {
   },
   bsc: {
     chainId: 56,
-    // Public BSC RPC — no API key required
-    rpcUrl: process.env.BSC_RPC_URL || "https://bsc-dataseed.binance.org/",
+    rpcUrl: process.env.BSC_RPC_URL,
     symbol: "BNB",
     name: "BNB Chain",
   },
 };
 
-// Approx blocks per time window, per chain
 const RANGE_BLOCKS = {
   eth:  { "1week": 50_400,    "2weeks": 100_000,   "4months": 1_000_000  },
   arb:  { "1week": 2_419_200, "2weeks": 4_838_400, "4months": 38_707_200 },
   bsc:  { "1week": 201_600,   "2weeks": 403_200,   "4months": 3_225_600  },
 };
-
-// Lazy-initialised providers — one per chain, reused across requests
-const providers = {};
-function getProvider(network) {
-  if (!providers[network]) {
-    const conf = CHAIN_CONFIG[network];
-    providers[network] = new ethers.JsonRpcProvider(conf.rpcUrl, conf.chainId, { staticNetwork: true });
-  }
-  return providers[network];
-}
 
 // ── Etherscan helpers ─────────────────────────────────────────────────────────
 
@@ -101,6 +90,15 @@ function fetchTxs(address, startBlock, endBlock, chainId) {
   );
 }
 
+function fetchTokenTxs(address, startBlock, endBlock, chainId) {
+  return fetchAllPages(
+    { module: "account", action: "tokentx", address, startblock: startBlock, endblock: endBlock, sort: "asc" },
+    chainId
+  );
+}
+
+// ── RPC helpers ───────────────────────────────────────────────────────────────
+
 async function getBalance(address, provider) {
   try {
     const bal = await provider.getBalance(address);
@@ -131,13 +129,24 @@ async function classifyAddress(address, provider) {
   }
 }
 
-async function analyseWallet(address, startBlock, endBlock, chainId) {
-  const txs = await fetchTxs(address, startBlock, endBlock, chainId);
-  const addr = address.toLowerCase();
+// ── Wallet analysis ───────────────────────────────────────────────────────────
 
+async function analyseWallet(address, startBlock, endBlock, chainId) {
+  const [txs, tokenTxs] = await Promise.all([
+    fetchTxs(address, startBlock, endBlock, chainId),
+    fetchTokenTxs(address, startBlock, endBlock, chainId),
+  ]);
+
+  const addr = address.toLowerCase();
   const sent = new Map();
   const received = new Map();
 
+  function ensureEntry(map, key) {
+    if (!map.has(key)) map.set(key, { count: 0, total: 0, txs: [], tokenMap: new Map() });
+    return map.get(key);
+  }
+
+  // Native transfers
   for (const tx of txs) {
     if (tx.isError === "1") continue;
     const from = (tx.from || "").toLowerCase();
@@ -147,25 +156,66 @@ async function analyseWallet(address, startBlock, endBlock, chainId) {
     const entry = { hash: tx.hash, value, ts, block: parseInt(tx.blockNumber) };
 
     if (from === addr && to) {
-      if (!sent.has(to)) sent.set(to, { count: 0, total: 0, txs: [] });
-      const s = sent.get(to);
+      const s = ensureEntry(sent, to);
       s.count++;
       s.total += value;
       s.txs.push(entry);
     }
     if (to === addr && from) {
-      if (!received.has(from)) received.set(from, { count: 0, total: 0, txs: [] });
-      const r = received.get(from);
+      const r = ensureEntry(received, from);
       r.count++;
       r.total += value;
       r.txs.push(entry);
     }
   }
+
+  // Token transfers (ERC-20 / BEP-20)
+  for (const tx of tokenTxs) {
+    const from = (tx.from || "").toLowerCase();
+    const to = (tx.to || "").toLowerCase();
+    const decimal = Math.min(parseInt(tx.tokenDecimal) || 18, 36);
+    let amount = 0;
+    try { amount = parseFloat(ethers.formatUnits(tx.value || "0", decimal)); } catch { /* skip */ }
+    const symbol = (tx.tokenSymbol || "?").slice(0, 12);
+    const contract = (tx.contractAddress || "unknown").toLowerCase();
+
+    if (from === addr && to) {
+      const s = ensureEntry(sent, to);
+      if (!s.tokenMap.has(contract)) s.tokenMap.set(contract, { symbol, count: 0, total: 0 });
+      const t = s.tokenMap.get(contract);
+      t.count++;
+      t.total += amount;
+    }
+    if (to === addr && from) {
+      const r = ensureEntry(received, from);
+      if (!r.tokenMap.has(contract)) r.tokenMap.set(contract, { symbol, count: 0, total: 0 });
+      const t = r.tokenMap.get(contract);
+      t.count++;
+      t.total += amount;
+    }
+  }
+
   return { sent, received, txTotal: txs.length };
 }
 
 function topNEntries(map, n) {
-  return [...map.entries()].sort((a, b) => b[1].total - a[1].total).slice(0, n);
+  return [...map.entries()]
+    .sort((a, b) => {
+      const nativeDiff = b[1].total - a[1].total;
+      if (nativeDiff !== 0) return nativeDiff;
+      // Tiebreak: whichever has more token activity
+      const aTokens = [...a[1].tokenMap.values()].reduce((s, t) => s + t.count, 0);
+      const bTokens = [...b[1].tokenMap.values()].reduce((s, t) => s + t.count, 0);
+      return bTokens - aTokens;
+    })
+    .slice(0, n);
+}
+
+function extractTopTokens(tokenMap) {
+  return [...tokenMap.entries()]
+    .sort((a, b) => b[1].total - a[1].total)
+    .slice(0, TOP_TOKENS)
+    .map(([, t]) => ({ symbol: t.symbol, amount: t.total, count: t.count }));
 }
 
 function toCounterparty(addr, agg) {
@@ -175,6 +225,7 @@ function toCounterparty(addr, agg) {
     total: agg.total,
     firstTx: agg.txs[0]?.ts?.toISOString() ?? null,
     lastTx: agg.txs.at(-1)?.ts?.toISOString() ?? null,
+    tokens: extractTopTokens(agg.tokenMap),
   };
 }
 
@@ -197,7 +248,9 @@ app.post("/api/trace", async (req, res) => {
 
   const network = CHAIN_CONFIG[networkRaw] ? networkRaw : "eth";
   const chainConf = CHAIN_CONFIG[network];
-  const provider = getProvider(network);
+
+  // Fresh provider per request — no caching
+  const provider = new ethers.JsonRpcProvider(chainConf.rpcUrl, chainConf.chainId, { staticNetwork: true });
 
   const maxHops = Math.min(Math.max(Number(maxHopsRaw) || 3, 1), HARD_MAX_HOPS);
 
@@ -276,6 +329,7 @@ app.post("/api/trace", async (req, res) => {
         to: nextAddr,
         count: linkData.count,
         totalNative: linkData.total,
+        tokens: extractTopTokens(linkData.tokenMap),
         firstTx: linkData.txs[0]?.ts?.toISOString() ?? null,
         lastTx: linkData.txs.at(-1)?.ts?.toISOString() ?? null,
       });

@@ -40,3 +40,13 @@ export function explorerUrl(network: Chain, addr: string): string {
 export function explorerName(network: Chain): string {
   return EXPLORER_NAME[network];
 }
+
+export function fmtToken(value: number, dp = 2): string {
+  if (value == null || isNaN(value)) return "—";
+  if (value === 0) return "0";
+  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1)}B`;
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
+  if (value < 0.01) return "<0.01";
+  return value.toLocaleString(undefined, { maximumFractionDigits: dp });
+}

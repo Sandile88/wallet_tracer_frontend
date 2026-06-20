@@ -8,12 +8,19 @@ export const CHAIN_META: Record<Chain, { name: string; symbol: string; chainId: 
 
 export type AddressType = "contract" | "fresh" | "active" | "wallet" | "unknown";
 
+export interface TokenFlow {
+  symbol: string;
+  amount: number;
+  count: number;
+}
+
 export interface Counterparty {
   address: string;
   count: number;
   total: number;
   firstTx: string | null;
   lastTx: string | null;
+  tokens: TokenFlow[];
 }
 
 export interface ChainNode {
@@ -32,6 +39,7 @@ export interface ChainLink {
   to: string;
   count: number;
   totalNative: number;
+  tokens: TokenFlow[];
   firstTx: string | null;
   lastTx: string | null;
 }
