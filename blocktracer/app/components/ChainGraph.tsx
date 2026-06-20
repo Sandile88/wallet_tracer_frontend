@@ -1,8 +1,9 @@
 "use client";
 
 import { ArrowDown, Coins, ArrowRightLeft } from "lucide-react";
-import type { TraceResult, ChainLink } from "../lib/types";
-import { fmtEth, fmtDate } from "../lib/format";
+import type { Chain, TraceResult, ChainLink } from "../lib/types";
+import { CHAIN_META } from "../lib/types";
+import { fmtNative, fmtDate } from "../lib/format";
 import NodeCard from "./NodeCard";
 
 interface Props {
@@ -11,7 +12,7 @@ interface Props {
   onSelectHop: (hop: number) => void;
 }
 
-function Connector({ link }: { link: ChainLink | undefined }) {
+function Connector({ link, symbol }: { link: ChainLink | undefined; symbol: string }) {
   return (
     <div className="flex flex-col items-center py-1">
       <svg width="2" height="20" className="overflow-visible" aria-hidden>
@@ -32,7 +33,7 @@ function Connector({ link }: { link: ChainLink | undefined }) {
           <div className="flex items-center gap-3 text-xs">
             <span className="flex items-center gap-1 font-mono font-semibold text-amber-300">
               <Coins className="size-3" aria-hidden />
-              {fmtEth(link.totalETH, 6)} ETH
+              {fmtNative(link.totalNative, 6)} {symbol}
             </span>
             <span className="flex items-center gap-1 font-medium text-emerald-300">
               <ArrowRightLeft className="size-3" aria-hidden />
@@ -67,6 +68,9 @@ function Connector({ link }: { link: ChainLink | undefined }) {
 }
 
 export default function ChainGraph({ result, selectedHop, onSelectHop }: Props) {
+  const network: Chain = result.network ?? "eth";
+  const symbol = CHAIN_META[network].symbol;
+
   const linkFor = (fromAddr: string, toAddr: string) =>
     result.links.find(
       (l) =>
@@ -87,10 +91,11 @@ export default function ChainGraph({ result, selectedHop, onSelectHop }: Props) 
           >
             <NodeCard
               node={node}
+              network={network}
               selected={selectedHop === node.hop}
               onSelect={() => onSelectHop(node.hop)}
             />
-            {next && <Connector link={link} />}
+            {next && <Connector link={link} symbol={symbol} />}
           </div>
         );
       })}

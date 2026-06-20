@@ -10,7 +10,7 @@ import {
   Loader2,
 } from "lucide-react";
 import type { TraceRequest, TraceResult } from "../lib/types";
-import { RANGE_LABELS } from "../lib/types";
+import { CHAIN_META, RANGE_LABELS } from "../lib/types";
 import TraceForm from "./TraceForm";
 import ChainGraph from "./ChainGraph";
 import NodeDetail from "./NodeDetail";
@@ -48,8 +48,9 @@ export default function TracerApp() {
   }
 
   const selectedNode = result?.chain.find((n) => n.hop === selectedHop);
-  const totalEth =
-    result?.links.reduce((s, l) => s + l.totalETH, 0) ?? 0;
+  const totalNative = result?.links.reduce((s, l) => s + l.totalNative, 0) ?? 0;
+  const network = result?.network ?? "eth";
+  const chainMeta = CHAIN_META[network];
 
   return (
     <div className="pointer-events-none relative z-10 mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-8 px-4 py-12 sm:px-6 sm:py-16">
@@ -57,13 +58,13 @@ export default function TracerApp() {
       <header className="pointer-events-none flex flex-col items-center text-center">
         <span className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-[var(--panel-border)] bg-[var(--panel)] px-3 py-1 text-xs font-medium text-primary backdrop-blur-md">
           <GitBranch className="size-3.5" aria-hidden />
-          Ethereum Mainnet · On-chain money trail
+          {result ? `${chainMeta.name} · On-chain money trail` : "Multi-chain · On-chain money trail"}
         </span>
         <h1 className="mt-4 text-balance text-4xl font-bold tracking-tight text-foreground sm:text-6xl">
           Block<span className="text-primary">Tracer</span>
         </h1>
         <p className="mt-3 max-w-xl text-pretty text-sm leading-relaxed text-foreground/70 sm:text-base">
-          Drop in a wallet address and follow the ETH. BlockTracer walks the
+          Drop in a wallet address and follow the money. BlockTracer walks the
           chain hop-by-hop, following the largest recipient at each step, and
           maps the flow as an interactive graph.
         </p>
@@ -73,11 +74,11 @@ export default function TracerApp() {
       <section className="pointer-events-auto mx-auto w-full max-w-2xl rounded-2xl border border-[var(--panel-border)] bg-[var(--panel)] p-5 backdrop-blur-md sm:p-6">
         <TraceForm loading={loading} onSubmit={runTrace} />
         <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted">
-          <span>Try:</span>
+          <span>Try (ETH):</span>
           <button
             type="button"
             onClick={() =>
-              runTrace({ address: EXAMPLE, maxHops: 3, range: "4months" })
+              runTrace({ address: EXAMPLE, maxHops: 3, range: "4months", network: "eth" })
             }
             disabled={loading}
             className="rounded-md border border-[var(--panel-border)] bg-black/30 px-2 py-1 font-mono text-foreground/80 transition hover:border-primary/50 hover:text-primary disabled:opacity-50"
@@ -123,8 +124,8 @@ export default function TracerApp() {
             />
             <MetaStat
               icon={<Activity className="size-4" aria-hidden />}
-              label="ETH flowed"
-              value={`${totalEth.toLocaleString(undefined, {
+              label={`${chainMeta.symbol} flowed`}
+              value={`${totalNative.toLocaleString(undefined, {
                 maximumFractionDigits: 4,
               })}`}
             />
@@ -155,7 +156,7 @@ export default function TracerApp() {
                   Node Detail
                 </h2>
                 {selectedNode ? (
-                  <NodeDetail node={selectedNode} />
+                  <NodeDetail node={selectedNode} network={network} />
                 ) : (
                   <p className="text-sm text-muted">Select a node.</p>
                 )}
@@ -168,7 +169,7 @@ export default function TracerApp() {
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted">
               Chain Summary
             </h2>
-            <SummaryTable result={result} />
+            <SummaryTable result={result} network={network} />
           </div>
 
           <p className="text-center font-mono text-[11px] text-muted">
