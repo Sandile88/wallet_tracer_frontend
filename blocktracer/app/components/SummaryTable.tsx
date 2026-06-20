@@ -1,10 +1,12 @@
 "use client";
 
-import type { TraceResult } from "../lib/types";
-import { TYPE_META } from "../lib/types";
-import { shortAddr, fmtEth, etherscanUrl } from "../lib/format";
+import type { Chain, TraceResult } from "../lib/types";
+import { CHAIN_META, TYPE_META } from "../lib/types";
+import { shortAddr, fmtNative, explorerUrl } from "../lib/format";
 
-export default function SummaryTable({ result }: { result: TraceResult }) {
+export default function SummaryTable({ result, network }: { result: TraceResult; network: Chain }) {
+  const symbol = CHAIN_META[network].symbol;
+
   return (
     <div className="overflow-x-auto rounded-xl border border-[var(--panel-border)] bg-[var(--panel)] backdrop-blur-md">
       <table className="w-full min-w-[520px] text-left text-sm">
@@ -15,7 +17,7 @@ export default function SummaryTable({ result }: { result: TraceResult }) {
             <th className="px-4 py-3 font-semibold">Balance</th>
             <th className="px-4 py-3 font-semibold">Nonce</th>
             <th className="px-4 py-3 font-semibold">Type</th>
-            <th className="px-4 py-3 text-right font-semibold">Sent ETH</th>
+            <th className="px-4 py-3 text-right font-semibold">Sent {symbol}</th>
           </tr>
         </thead>
         <tbody>
@@ -32,7 +34,7 @@ export default function SummaryTable({ result }: { result: TraceResult }) {
                 </td>
                 <td className="px-4 py-2.5">
                   <a
-                    href={etherscanUrl(n.address)}
+                    href={explorerUrl(network, n.address)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="font-mono text-foreground/80 transition hover:text-primary"
@@ -41,14 +43,14 @@ export default function SummaryTable({ result }: { result: TraceResult }) {
                   </a>
                 </td>
                 <td className="px-4 py-2.5 font-mono text-emerald-300">
-                  {fmtEth(n.balance)}
+                  {fmtNative(n.balance)}
                 </td>
                 <td className="px-4 py-2.5 font-mono text-foreground/80">
                   {n.txCount ?? "—"}
                 </td>
                 <td className={`px-4 py-2.5 ${meta.tint}`}>{meta.label}</td>
                 <td className="px-4 py-2.5 text-right font-mono text-amber-300">
-                  {fmtEth(sent)}
+                  {fmtNative(sent)}
                 </td>
               </tr>
             );

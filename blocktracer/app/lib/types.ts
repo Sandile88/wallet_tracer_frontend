@@ -1,4 +1,18 @@
+export type Chain = "eth" | "arb" | "bsc";
+
+export const CHAIN_META: Record<Chain, { name: string; symbol: string; chainId: number }> = {
+  eth: { name: "Ethereum",    symbol: "ETH", chainId: 1      },
+  arb: { name: "Arbitrum One", symbol: "ETH", chainId: 42161  },
+  bsc: { name: "BNB Chain",   symbol: "BNB", chainId: 56     },
+};
+
 export type AddressType = "contract" | "fresh" | "active" | "wallet" | "unknown";
+
+export interface TokenFlow {
+  symbol: string;
+  amount: number;
+  count: number;
+}
 
 export interface Counterparty {
   address: string;
@@ -6,6 +20,7 @@ export interface Counterparty {
   total: number;
   firstTx: string | null;
   lastTx: string | null;
+  tokens: TokenFlow[];
 }
 
 export interface ChainNode {
@@ -14,7 +29,7 @@ export interface ChainNode {
   balance: number | null;
   txCount: number | null;
   type: AddressType;
-  txTotal: number; // total txs analysed for this address in range
+  txTotal: number;
   topSent: Counterparty[];
   topReceived: Counterparty[];
 }
@@ -23,7 +38,8 @@ export interface ChainLink {
   from: string;
   to: string;
   count: number;
-  totalETH: number;
+  totalNative: number;
+  tokens: TokenFlow[];
   firstTx: string | null;
   lastTx: string | null;
 }
@@ -31,6 +47,7 @@ export interface ChainLink {
 export interface TraceResult {
   timestamp: string;
   seedAddress: string;
+  network: Chain;
   maxHops: number;
   scannedBlocks: { start: number; end: number };
   endedEarly: boolean;
@@ -46,14 +63,15 @@ export interface TraceRequest {
   range: BlockRange;
   startBlock?: number;
   endBlock?: number;
+  network: Chain;
 }
 
 export const RANGE_LABELS: Record<BlockRange, string> = {
-  "1week": "~1 week (50,400 blocks)",
-  "2weeks": "~2 weeks (100,000 blocks)",
-  "4months": "~4 months (1,000,000 blocks)",
-  all: "All time",
-  custom: "Custom range",
+  "1week":   "~1 week",
+  "2weeks":  "~2 weeks",
+  "4months": "~4 months",
+  all:       "All time",
+  custom:    "Custom range",
 };
 
 export const TYPE_META: Record<

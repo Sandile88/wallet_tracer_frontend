@@ -8,9 +8,9 @@ import {
   HelpCircle,
   Wallet2,
 } from "lucide-react";
-import type { ChainNode, AddressType } from "../lib/types";
-import { TYPE_META } from "../lib/types";
-import { shortAddr, fmtEth } from "../lib/format";
+import type { Chain, ChainNode, AddressType } from "../lib/types";
+import { CHAIN_META, TYPE_META } from "../lib/types";
+import { shortAddr, fmtNative } from "../lib/format";
 
 const TYPE_ICON: Record<AddressType, typeof Wallet> = {
   contract: FileCode2,
@@ -22,14 +22,16 @@ const TYPE_ICON: Record<AddressType, typeof Wallet> = {
 
 interface Props {
   node: ChainNode;
+  network: Chain;
   selected: boolean;
   onSelect: () => void;
 }
 
-export default function NodeCard({ node, selected, onSelect }: Props) {
+export default function NodeCard({ node, network, selected, onSelect }: Props) {
   const meta = TYPE_META[node.type];
   const Icon = TYPE_ICON[node.type];
   const isSeed = node.hop === 0;
+  const symbol = CHAIN_META[network].symbol;
 
   return (
     <button
@@ -77,7 +79,7 @@ export default function NodeCard({ node, selected, onSelect }: Props) {
                 Balance
               </p>
               <p className="font-mono font-medium text-emerald-300">
-                {fmtEth(node.balance)} ETH
+                {fmtNative(node.balance)} {symbol}
               </p>
             </div>
             <div className="rounded-md bg-black/25 px-2 py-1.5">

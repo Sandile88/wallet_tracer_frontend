@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { Search, Loader2, ChevronDown } from "lucide-react";
-import type { BlockRange, TraceRequest } from "../lib/types";
-import { RANGE_LABELS } from "../lib/types";
+import type { BlockRange, Chain, TraceRequest } from "../lib/types";
+import { RANGE_LABELS, CHAIN_META } from "../lib/types";
 
 interface Props {
   loading: boolean;
@@ -11,22 +11,24 @@ interface Props {
 }
 
 const RANGE_OPTIONS: BlockRange[] = ["1week", "2weeks", "4months", "all"];
+const CHAIN_OPTIONS: Chain[] = ["eth", "arb", "bsc"];
 
 export default function TraceForm({ loading, onSubmit }: Props) {
   const [address, setAddress] = useState("");
   const [maxHops, setMaxHops] = useState(3);
   const [range, setRange] = useState<BlockRange>("4months");
+  const [network, setNetwork] = useState<Chain>("eth");
   const [error, setError] = useState<string | null>(null);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const addr = address.trim();
     if (!/^0x[a-fA-F0-9]{40}$/.test(addr)) {
-      setError("Enter a valid 0x… Ethereum address (40 hex chars).");
+      setError("Enter a valid 0x… address (40 hex chars).");
       return;
     }
     setError(null);
-    onSubmit({ address: addr, maxHops, range });
+    onSubmit({ address: addr, maxHops, range, network });
   }
 
   return (
@@ -64,6 +66,30 @@ export default function TraceForm({ loading, onSubmit }: Props) {
       </div>
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        {/* Chain selector */}
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-medium uppercase tracking-wider text-muted">
+            Chain
+          </span>
+          <div className="flex items-center gap-1.5">
+            {CHAIN_OPTIONS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setNetwork(c)}
+                aria-pressed={network === c}
+                className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition ${
+                  network === c
+                    ? "border-primary bg-primary/20 text-primary"
+                    : "border-[var(--panel-border)] text-muted hover:border-primary/50 hover:text-foreground"
+                }`}
+              >
+                {CHAIN_META[c].name.split(" ")[0]}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Hops */}
         <div className="flex items-center gap-3">
           <label
